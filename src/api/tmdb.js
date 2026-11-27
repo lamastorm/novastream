@@ -27,6 +27,19 @@ const fetchFromTMDB = async (endpoint, params = {}, silent = false) => {
     ...params,
   });
 
+  // Use Oracle RAM-cached TMDB proxy on production web for <50ms responses
+  if (typeof window !== "undefined" && window.location.protocol.startsWith("http") && apiKey === DEFAULT_API_KEY) {
+    try {
+      const proxyParams = new URLSearchParams({ path: endpoint, language: "fr-FR", ...params });
+      const proxyRes = await fetch(`/api/tmdb-proxy?${proxyParams.toString()}`);
+      if (proxyRes.ok) {
+        return await proxyRes.json();
+      }
+    } catch {
+      // Fall back to direct TMDB fetch
+    }
+  }
+
   try {
     const res = await fetch(`${BASE_URL}${endpoint}?${searchParams.toString()}`);
     if (!res.ok) {

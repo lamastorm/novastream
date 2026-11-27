@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
 import Navbar from "./components/Navbar";
 import HeroBanner from "./components/HeroBanner";
 import MediaRow from "./components/MediaRow";
@@ -6,9 +6,9 @@ import MediaCard from "./components/MediaCard";
 import Top10Row from "./components/Top10Row";
 import PlatformFilter, { PLATFORMS } from "./components/PlatformFilter";
 import AlphabetBar from "./components/AlphabetBar";
-import DetailModal from "./components/DetailModal";
-import PlayerModal from "./components/PlayerModal";
-import SettingsModal from "./components/SettingsModal";
+const DetailModal = lazy(() => import("./components/DetailModal"));
+const PlayerModal = lazy(() => import("./components/PlayerModal"));
+const SettingsModal = lazy(() => import("./components/SettingsModal"));
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import BottomNav from "./components/BottomNav";
 import ErodiumIconBadge from "./components/ErodiumIconBadge";
@@ -25,9 +25,9 @@ import MoodSelector from "./components/MoodSelector";
 import LiveCatalogStats from "./components/LiveCatalogStats";
 import VpnBanner from "./components/VpnBanner";
 import SearchOverlay from "./components/SearchOverlay";
-import DonateModal from "./components/DonateModal";
-import DmcaModal from "./components/DmcaModal";
-import AuthModal from "./components/AuthModal";
+const DonateModal = lazy(() => import("./components/DonateModal"));
+const DmcaModal = lazy(() => import("./components/DmcaModal"));
+const AuthModal = lazy(() => import("./components/AuthModal"));
 import { MONETIZATION_CONFIG } from "./config/monetization";
 import { seoService } from "./services/seoService";
 import {
@@ -72,6 +72,8 @@ export default function App() {
   const [heroItem, setHeroItem] = useState(null);
   const [trendingMovies, setTrendingMovies] = useState([]);
   const [nowPlayingMovies, setNowPlayingMovies] = useState([]);
+  const [recentVerifiedVf, setRecentVerifiedVf] = useState([]);
+  const [newEpisodesMap, setNewEpisodesMap] = useState({});
   const [upcomingMovies, setUpcomingMovies] = useState([]);
   const [airingTodayTV, setAiringTodayTV] = useState([]);
   const [popularAnime, setPopularAnime] = useState([]);
@@ -126,6 +128,79 @@ export default function App() {
     storage.pullFromCloud();
     return () => unsub();
   }, []);
+
+  // Télécommande Téléphone -> Xbox / TV : écoute des lancements distants via Oracle
+  useEffect(() => {
+    if (!currentUser?.id && !currentUser?.pin) return;
+    let deviceId = "";
+    try {
+      deviceId = localStorage.getItem("erodium_device_id");
+      if (!deviceId) {
+        deviceId = "dev_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("erodium_device_id", deviceId);
+      }
+    } catch {}
+
+    const poll = () => {
+      const q = new URLSearchParams({
+        action: "poll",
+        userId: currentUser.id || "",
+        pin: currentUser.pin || "",
+        deviceId,
+      });
+      fetch(`/api/cast?${q.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          if (res?.command?.media) {
+            const cmd = res.command;
+            setSelectedMedia(null);
+            setActivePlayer({
+              media: cmd.media,
+              season: cmd.season || 1,
+              episode: cmd.episode || 1,
+              language: cmd.lang || "vf",
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    const interval = setInterval(poll, 5000);
+    return () => clearInterval(interval);
+  }, [currentUser?.id, currentUser?.pin]);
+
+  // Vérification automatique des nouveaux épisodes sur les séries/animes suivis
+  useEffect(() => {
+    const tvHistory = history.filter((h) => h && (h.media_type === "tv" || h.first_air_date) && !isNaN(Number(h.id))).slice(0, 6);
+    if (tvHistory.length === 0) return;
+    let cancelled = false;
+    Promise.all(
+      tvHistory.map(async (item) => {
+        try {
+          const det = await tmdbApi.getTVDetails(item.id);
+          const last = det?.last_episode_to_air;
+          if (!last) return null;
+          const watchedS = Number(item.season) || 1;
+          const watchedE = Number(item.episode) || 1;
+          if (
+            last.season_number > watchedS ||
+            (last.season_number === watchedS && last.episode_number > watchedE)
+          ) {
+            return [String(item.id), `🔥 S${last.season_number}E${last.episode_number} dispo`];
+          }
+        } catch {}
+        return null;
+      })
+    ).then((pairs) => {
+      if (cancelled) return;
+      const map = {};
+      for (const pair of pairs) {
+        if (pair) map[pair[0]] = pair[1];
+      }
+      if (Object.keys(map).length > 0) setNewEpisodesMap(map);
+    });
+    return () => { cancelled = true; };
+  }, [history.length]);
 
   // Fast O(1) favorite lookup set to prevent expensive array iterations on 175+ cards
   const favoriteSet = React.useMemo(() => {
@@ -227,6 +302,16 @@ export default function App() {
             setHeroItem(bestHero);
           }
           setLoadingHome(false);
+
+          // Load Recent 100% Verified VF Catalog from Oracle
+          fetch("/api/recent-vf")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (isMounted && Array.isArray(d?.results) && d.results.length > 0) {
+                setRecentVerifiedVf(d.results);
+              }
+            })
+            .catch(() => {});
 
           // Load TVmaze schedule
           tvmazeApi.getScheduleToday().then((sched) => {
@@ -870,7 +955,11 @@ export default function App() {
                   <MediaRow
                     title="Reprendre la lecture"
                     subtitle="Vos derniers films, séries et animes visionnés"
-                    items={history}
+                    items={history.map((h) =>
+                      newEpisodesMap[String(h.id)]
+                        ? { ...h, hasNewEpisode: true, newEpisodeLabel: newEpisodesMap[String(h.id)] }
+                        : h
+                    )}
                     onSelect={(item) =>
                       handleStartPlay(
                         item,
@@ -907,6 +996,19 @@ export default function App() {
                       favorites={favorites}
                       onToggleFavorite={toggleFavorite}
                     />
+
+                    {/* CATALOGUE 100% DISPONIBLE EN VF 1080P (VÉRIFIÉ ORACLE) */}
+                    {recentVerifiedVf.length > 0 && (
+                      <MediaRow
+                        title="⚡ Disponibles en VF 1080p (Vérifiés)"
+                        subtitle="Films et séries confirmés 100% fonctionnels en VF sans pub"
+                        items={recentVerifiedVf}
+                        onSelect={(item) => setSelectedMedia(item)}
+                        favorites={favorites}
+                        onToggleFavorite={toggleFavorite}
+                        badge="100% VF"
+                      />
+                    )}
 
                     {/* AJOUTS RÉCENTS / SORTIES DU MOMENT */}
                     {nowPlayingMovies.length > 0 && (
@@ -1802,6 +1904,7 @@ export default function App() {
         }}
       />
 
+      <Suspense fallback={null}>
       {/* MODAL: DETAIL FICHE */}
       {selectedMedia && (
         <ErrorBoundary
@@ -1868,15 +1971,18 @@ export default function App() {
       )}
 
       {/* MODAL: CONNEXION GOOGLE & CLOUD ORACLE */}
-      <AuthModal
-        isOpen={authOpen}
-        onClose={() => setAuthOpen(false)}
-        onAuthSuccess={(u) => {
-          setCurrentUser(u);
-          setFavorites(storage.getWatchlist());
-          setHistory(storage.getHistory());
-        }}
-      />
+      {authOpen && (
+        <AuthModal
+          isOpen={authOpen}
+          onClose={() => setAuthOpen(false)}
+          onAuthSuccess={(u) => {
+            setCurrentUser(u);
+            setFavorites(storage.getWatchlist());
+            setHistory(storage.getHistory());
+          }}
+        />
+      )}
+      </Suspense>
     </div>
   );
 }

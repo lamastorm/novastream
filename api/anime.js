@@ -160,15 +160,17 @@ function findBestCard(cards, query) {
   return best || cards[0];
 }
 
-export async function resolveAnimeSama({ title, season = 1, episode = 1, lang = 'vf' }) {
+export async function resolveAnimeSama({ title, originalTitle = '', type = 'tv', season = 1, episode = 1, lang = 'vf' }) {
   if (!title) return { success: false, error: 'Paramètre "title" manquant' };
 
   const baseDomains = ['https://anime-sama.to', 'https://anime-sama.si'];
   let primaryBase = baseDomains[0];
 
-  // Generate intelligent search candidates for spin-offs and subtitles
-  // e.g. "Sword Art Online Alternative: Gun Gale Online" -> ["Sword Art Online Alternative: Gun Gale Online", "Sword Art Online Alternative", "Gun Gale Online", "Sword Art Online"]
+  // Generate intelligent search candidates for spin-offs, films and subtitles
   const candidateQueries = [title];
+  if (originalTitle && originalTitle.trim().toLowerCase() !== title.trim().toLowerCase()) {
+    candidateQueries.push(originalTitle.trim());
+  }
   if (title.includes(':')) {
     const parts = title.split(':');
     candidateQueries.push(parts[0].trim());
@@ -240,8 +242,17 @@ export async function resolveAnimeSama({ title, season = 1, episode = 1, lang = 
 
     if (panneaux.length > 0) {
       let matched = null;
+      const isMovieRequest = type === 'movie' || /\b(film|movie|oav|ova)\b/i.test(title);
 
-      // Exclude Kai, HS (re-editions/specials), OAV, Films unless sNum or title asks for it
+      if (isMovieRequest) {
+        matched = panneaux.find((p) => {
+          const path = p.path.toLowerCase();
+          const name = p.name.toLowerCase();
+          return path.startsWith('film') || name.includes('film') || path.startsWith('oav') || name.includes('oav');
+        });
+      }
+
+      // Exclude Kai, HS (re-editions/specials), OAV, Films unless movie/OAV requested
       const mainPanneaux = panneaux.filter(p => {
         const path = p.path.toLowerCase();
         return !path.startsWith('kai') && !path.startsWith('film') && !path.startsWith('oav') && !path.includes('hs');
@@ -250,7 +261,7 @@ export async function resolveAnimeSama({ title, season = 1, episode = 1, lang = 
 
       // STRATEGY 1: Absolute episode number if in range [Episode X à Y] (e.g. One Piece Ep 62, Ep 100, Ep 1089)
       const rangePanneaux = pool.filter(p => /\[Episode\s+\d+\s+à/i.test(p.name));
-      if (rangePanneaux.length > 0 && epNum >= 62) {
+      if (!matched && rangePanneaux.length > 0 && epNum >= 62) {
         for (const p of rangePanneaux) {
           const rm = p.name.match(/\[Episode\s+(\d+)\s+à\s*(\d+|\.\.\.)\]/i);
           if (rm) {
@@ -476,12 +487,12 @@ export default async function handler(req, res) {
     return;
   }
 
-  const { title, season = 1, episode = 1, lang = 'vf' } = req.query || {};
+  const { title, originalTitle = '', type = 'tv', season = 1, episode = 1, lang = 'vf' } = req.query || {};
 
   if (!title) {
     return res.status(400).json({ success: false, error: 'Paramètre title manquant' });
   }
 
-  const result = await resolveAnimeSama({ title, season, episode, lang });
+  const result = await resolveAnimeSama({ title, originalTitle, type, season, episode, lang });
   return res.status(200).json(result);
 }

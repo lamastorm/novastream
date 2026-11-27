@@ -16,6 +16,7 @@ import {
   Search,
   Film,
   RotateCcw,
+  Tv,
 } from "lucide-react";
 import { tmdbApi, IMAGE_BASE_URL } from "../api/tmdb";
 import { languageAdvisor } from "../services/languageAdvisor";
@@ -56,6 +57,47 @@ export default function DetailModal({
   const [actorLoading, setActorLoading] = useState(false);
   const [showTrailerModal, setShowTrailerModal] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [castSent, setCastSent] = useState(false);
+
+  const handleCastToXbox = async () => {
+    const user = storage.getUser();
+    if (!user?.id && !user?.pin) return;
+    let deviceId = "";
+    try {
+      deviceId = localStorage.getItem("erodium_device_id") || "";
+    } catch {}
+    try {
+      const res = await fetch("/api/cast?action=send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.id,
+          pin: user.pin,
+          senderDeviceId: deviceId,
+          media: {
+            id: activeMedia.id,
+            title: activeMedia.title || details?.title,
+            name: activeMedia.name || details?.name,
+            original_title: activeMedia.original_title || details?.original_title,
+            original_name: activeMedia.original_name || details?.original_name,
+            media_type: mediaType,
+            poster_path: activeMedia.poster_path || details?.poster_path,
+            backdrop_path: activeMedia.backdrop_path || details?.backdrop_path,
+            release_date: activeMedia.release_date || details?.release_date,
+            first_air_date: activeMedia.first_air_date || details?.first_air_date,
+            imdb_id: details?.external_ids?.imdb_id || activeMedia.imdb_id,
+          },
+          season: isTV ? (hasHistoryResume ? resumeSeason : selectedSeason) : 1,
+          episode: isTV ? (hasHistoryResume ? resumeEpisode : 1) : 1,
+          lang: selectedLang || "vf",
+        }),
+      });
+      if (res.ok) {
+        setCastSent(true);
+        setTimeout(() => setCastSent(false), 3000);
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     setActiveMedia(initialMedia);
@@ -486,6 +528,18 @@ export default function DetailModal({
                 <Share2 className="w-3.5 h-3.5 text-purple-400" />
                 <span>{copiedShare ? "Lien copié !" : "Partager"}</span>
               </button>
+
+              {/* Cast to Xbox / TV Button (when signed in) */}
+              {storage.getUser() && (
+                <button
+                  onClick={handleCastToXbox}
+                  title="Ouvrir directement ce titre sur votre Xbox / TV connectée"
+                  className="flex items-center gap-2 px-4 py-2.5 sm:py-3 rounded-xl bg-zinc-900/85 hover:bg-zinc-800 text-zinc-200 hover:text-white text-xs sm:text-sm font-semibold border border-orange-500/30 hover:border-orange-500 transition-all cursor-pointer"
+                >
+                  <Tv className="w-3.5 h-3.5 text-orange-400" />
+                  <span>{castSent ? "✓ Envoyé à la Xbox !" : "Lancer sur Xbox"}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

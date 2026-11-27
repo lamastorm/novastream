@@ -19,10 +19,10 @@ export const animeProvider = {
    * @param {number} params.episode Numéro d'épisode
    * @param {string} params.lang 'vf' ou 'vostfr'
    */
-  async getEpisodeStream({ title, season = 1, episode = 1, lang = 'vf' }) {
+  async getEpisodeStream({ title, originalTitle = '', type = 'tv', season = 1, episode = 1, lang = 'vf' }) {
     if (!title) return { success: false, error: 'Titre manquant' };
 
-    const cacheKey = `${title.toLowerCase().trim()}_s${season}_e${episode}_${lang}`;
+    const cacheKey = `${title.toLowerCase().trim()}_${type}_s${season}_e${episode}_${lang}`;
     if (cache.has(cacheKey)) {
       return cache.get(cacheKey);
     }
@@ -30,10 +30,12 @@ export const animeProvider = {
     try {
       const queryParams = new URLSearchParams({
         title,
+        type: type || 'tv',
         season: String(season),
         episode: String(episode),
         lang: lang || 'vf',
       });
+      if (originalTitle) queryParams.set('originalTitle', originalTitle);
 
       const host = getApiHost();
       const res = await fetch(`${host}/api/anime?${queryParams.toString()}`);
@@ -56,6 +58,11 @@ export const animeProvider = {
         error: err.message,
       };
     }
+  },
+
+  prefetchEpisodeStream(params) {
+    if (!params?.title) return;
+    this.getEpisodeStream(params).catch(() => {});
   },
 
   /**

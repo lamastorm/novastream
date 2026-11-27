@@ -68,6 +68,42 @@ export default function HlsPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [audioBoost, setAudioBoost] = useState(1); // 1 = 100%, 1.6 = 160%, 2.3 = 230% (Mode Nuit Voix)
+  const audioCtxRef = useRef(null);
+  const gainNodeRef = useRef(null);
+
+  const cycleAudioBoost = () => {
+    const next = audioBoost === 1 ? 1.6 : audioBoost === 1.6 ? 2.3 : 1;
+    setAudioBoost(next);
+    try {
+      const v = videoRef.current;
+      if (!v) return;
+      if (!audioCtxRef.current && next > 1) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const src = ctx.createMediaElementSource(v);
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -24;
+        comp.knee.value = 25;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.2;
+        const gain = ctx.createGain();
+        src.connect(comp);
+        comp.connect(gain);
+        gain.connect(ctx.destination);
+        audioCtxRef.current = ctx;
+        gainNodeRef.current = gain;
+      }
+      if (audioCtxRef.current?.state === "suspended") {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      if (gainNodeRef.current) {
+        gainNodeRef.current.gain.value = next;
+      }
+    } catch {}
+  };
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -1315,6 +1351,17 @@ export default function HlsPlayer({
                 onChange={handleVolumeChange}
                 className="w-14 sm:w-20 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-orange-500 hidden sm:block"
               />
+              <button
+                onClick={cycleAudioBoost}
+                title="Boost Voix & Volume (Mode Nuit Cinéma)"
+                className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-colors cursor-pointer ${
+                  audioBoost > 1
+                    ? "bg-orange-600 border-orange-400 text-white"
+                    : "bg-white/10 hover:bg-white/20 border-white/15 text-zinc-300"
+                }`}
+              >
+                {audioBoost === 1 ? "100%" : audioBoost === 1.6 ? "160%" : "230% 🎙️"}
+              </button>
             </div>
 
             {/* Current / Duration timestamp */}

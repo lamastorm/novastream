@@ -46,7 +46,7 @@ export const skyStreamProvider = {
    * Résout le flux direct 1080p FHD pour un film ou une série
    * @param {Object} params
    */
-  async getStream({ title, year = null, type = 'movie', season = 1, episode = 1, tmdbId = null }) {
+  async getStream({ title, originalTitle = '', year = null, type = 'movie', season = 1, episode = 1, tmdbId = null, imdbId = null }) {
     if (!title) {
       return { success: false, error: 'Titre manquant' };
     }
@@ -62,7 +62,7 @@ export const skyStreamProvider = {
       return inFlight.get(cacheKey);
     }
 
-    const promise = this._resolveStreamInternal({ title, year, mediaType, season, episode, tmdbId, cacheKey })
+    const promise = this._resolveStreamInternal({ title, originalTitle, year, mediaType, season, episode, tmdbId, imdbId, cacheKey })
       .finally(() => {
         inFlight.delete(cacheKey);
       });
@@ -87,8 +87,32 @@ export const skyStreamProvider = {
       .catch(() => {});
   },
 
-  async _resolveStreamInternal({ title, year, mediaType, season, episode, tmdbId, cacheKey }) {
-    // 1. Tenter la résolution via l'API interne /api/skystream (Edge Runtime)
+  async _resolveStreamInternal({ title, originalTitle = '', year, mediaType, season, episode, tmdbId, imdbId, cacheKey }) {
+    // 1. Course parallèle sur Oracle (/api/fast-resolve : SkyStream vs PapaduStream en simultané !)
+    try {
+      const params = new URLSearchParams({
+        title,
+        type: mediaType,
+        season: String(season || 1),
+        episode: String(episode || 1),
+        v: '5',
+      });
+      if (originalTitle) params.append('originalTitle', String(originalTitle));
+      if (year) params.append('year', String(year));
+      if (tmdbId) params.append('tmdbId', String(tmdbId));
+      if (imdbId) params.append('imdbId', String(imdbId));
+
+      const fastRes = await fetch(`/api/fast-resolve?${params.toString()}`);
+      if (fastRes.ok) {
+        const data = await fastRes.json();
+        if (data && data.success && data.streamUrl) {
+          cache.set(cacheKey, data);
+          return data;
+        }
+      }
+    } catch {}
+
+    // 2. Fallback /api/skystream direct
     try {
       const params = new URLSearchParams({
         title,

@@ -401,9 +401,12 @@ export default function PlayerModal({
     setAnimeError(null);
 
     const mediaTitle = currentMedia.title || currentMedia.name || "";
+    const origTitle = currentMedia.original_title || currentMedia.original_name || "";
     animeProvider
       .getEpisodeStream({
         title: mediaTitle,
+        originalTitle: origTitle,
+        type: mediaType,
         season,
         episode,
         lang: selectedLanguage === "vostfr" ? "vostfr" : "vf",
@@ -413,6 +416,19 @@ export default function PlayerModal({
         if (res && res.success && res.streamUrl) {
           setAnimeData(res);
           setAnimeStreamUrl(res.streamUrl);
+          if (mediaType === "tv") {
+            setTimeout(() => {
+              if (!isMounted) return;
+              animeProvider.prefetchEpisodeStream({
+                title: mediaTitle,
+                originalTitle: origTitle,
+                type: "tv",
+                season,
+                episode: (parseInt(episode, 10) || 1) + 1,
+                lang: selectedLanguage === "vostfr" ? "vostfr" : "vf",
+              });
+            }, 4000);
+          }
         } else {
           setAnimeData(null);
           setAnimeStreamUrl(null);
@@ -526,11 +542,13 @@ export default function PlayerModal({
     skyStreamProvider
       .getStream({
         title: mediaTitle,
+        originalTitle: currentMedia.original_title || currentMedia.original_name || "",
         year,
         type: mType,
         season,
         episode,
         tmdbId: currentMedia.id,
+        imdbId: currentMedia.imdb_id || currentMedia.external_ids?.imdb_id || "",
       })
       .then((res) => {
         if (!isMounted) return;
@@ -679,6 +697,7 @@ export default function PlayerModal({
       tmdbId: String(currentMedia.id || ""),
       imdbId: String(currentMedia.imdb_id || currentMedia.external_ids?.imdb_id || ""),
       title: String(currentMedia.title || currentMedia.name || ""),
+      originalTitle: String(currentMedia.original_title || currentMedia.original_name || ""),
       type: isTv ? "tv" : "movie",
       season: String(season || 1),
       episode: String(episode || 1),
@@ -761,6 +780,7 @@ useEffect(() => {
 
     const params = new URLSearchParams({
       title: String(title),
+      originalTitle: String(currentMedia.original_title || currentMedia.original_name || ""),
       year: String(year),
     });
 

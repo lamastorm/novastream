@@ -93,6 +93,13 @@ function MediaCard({
         className="w-full h-full object-cover"
       />
 
+      {/* New Episode Badge */}
+      {item.hasNewEpisode && (
+        <div className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-black uppercase tracking-wide shadow-md">
+          {item.newEpisodeLabel || "🔥 Nouvel Ép."}
+        </div>
+      )}
+
       {/* Permanent Resume Pill for History Items */}
       {hasProgress && (
         <div className="absolute bottom-2 left-2 right-2 z-10 rounded-lg bg-black/95 border border-orange-500/50 text-white overflow-hidden">
