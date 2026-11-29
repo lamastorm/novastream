@@ -38,27 +38,42 @@ export default function Navbar({
 
   return (
     <>
-      {/* HEADER SIMPLIFIÉ SUR FOND NOIR ÉPURÉ */}
-      <header className="relative z-30 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-4 select-none bg-black">
-        <div className="relative w-full flex flex-col gap-4">
-          {/* TOP BAR (Spectateurs + Surprise à gauche | Recherche + Soutenir + Paramètres à droite) */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            {/* Top-Left: Live Viewers & Surprise */}
-            <div className="flex items-center gap-2">
+      {/* HEADER COMPACT & CINÉMA SUR FOND NOIR ÉPURÉ */}
+      <header className="relative z-30 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2.5 pb-3 select-none bg-black">
+        <div className="relative w-full flex flex-col gap-2.5">
+          {/* TOP BAR (Logo + Spectateurs + Surprise à gauche | Recherche + Compte + Paramètres à droite) */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            {/* Top-Left: Logo + Live Viewers & Surprise */}
+            <div className="flex items-center gap-2.5">
+              <div
+                onClick={() => {
+                  setActiveTab("home");
+                  setSearchQuery("");
+                }}
+                title="Retour à l'accueil Erodium"
+                className="flex items-center gap-2 cursor-pointer select-none pr-1"
+              >
+                <ErodiumIconBadge type="home" variant="badge" size="sm" />
+                <span className="text-xl sm:text-2xl font-black italic tracking-tighter uppercase">
+                  <span className="text-white">ERO</span>
+                  <span className="text-orange-500">DIUM</span>
+                </span>
+              </div>
+
               <div
                 title="Spectateurs connectés sur Erodium"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-[11px] font-bold text-white"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/10 text-[11px] font-bold text-white"
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 <span className="text-emerald-300">{liveViewers.toLocaleString("fr-FR")}</span>
-                <span className="hidden sm:inline text-zinc-400">en ligne</span>
+                <span className="hidden lg:inline text-zinc-400">en ligne</span>
               </div>
 
               {onRandomSurprise && (
                 <button
                   onClick={onRandomSurprise}
                   title="Titre aléatoire"
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-[11px] font-bold text-orange-400 hover:text-white transition-colors cursor-pointer"
+                  className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-[11px] font-bold text-orange-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <Dice5 className="w-3.5 h-3.5 text-orange-400" />
                   <span>Surprise</span>
@@ -128,29 +143,8 @@ export default function Navbar({
             </div>
           </div>
 
-          {/* LOGO ERODIUM PROPRE & ÉPURÉ */}
-          <div
-            onClick={() => {
-              setActiveTab("home");
-              setSearchQuery("");
-            }}
-            title="Retour à l'accueil Erodium"
-            className="flex flex-col items-center justify-center py-2 cursor-pointer select-none"
-          >
-            <div className="flex items-center gap-2.5">
-              <ErodiumIconBadge type="home" variant="badge" size="lg" />
-              <span className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tighter uppercase">
-                <span className="text-white">ERO</span>
-                <span className="text-orange-500">DIUM</span>
-              </span>
-            </div>
-            <p className="text-[11px] sm:text-xs text-zinc-400 font-medium tracking-widest uppercase mt-1">
-              Votre univers de streaming
-            </p>
-          </div>
-
-          {/* BARRE D'ONGLETS SIMPLE & NETTE */}
-          <div className="flex justify-center pb-2">
+          {/* BARRE D'ONGLETS COMPACTE & NETTE */}
+          <div className="flex justify-center pb-0.5">
             <nav
               aria-label="Navigation principale"
               className="flex items-center justify-center gap-1 sm:gap-2 px-2 py-1 overflow-x-auto max-w-full scrollbar-none"

@@ -159,25 +159,25 @@ export default function HeroBanner({
 
   return (
     <div
-      className="group relative w-full max-w-5xl mx-auto h-[42vh] min-h-[320px] max-h-[440px] mb-10 rounded-3xl overflow-hidden bg-black/80 shadow-[0_15px_50px_rgba(0,0,0,0.85),0_0_30px_rgba(139,92,246,0.18)] border border-purple-500/25 select-none"
+      className="group relative w-full max-w-7xl mx-auto h-[48vh] min-h-[360px] max-h-[520px] mb-8 rounded-2xl sm:rounded-3xl overflow-hidden bg-zinc-950 border border-white/10 select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Background Slides */}
+      {/* Background Slides (w1280 for fast Xbox/Mobile loading, zero slow GPU zoom) */}
       {slides.map((s, idx) => {
         const bgUrl = s.backdrop_path
-          ? `${IMAGE_BASE_URL}/original${s.backdrop_path}`
+          ? `${IMAGE_BASE_URL}/w1280${s.backdrop_path}`
           : s.poster_path
-          ? `${IMAGE_BASE_URL}/w1280${s.poster_path}`
+          ? `${IMAGE_BASE_URL}/w780${s.poster_path}`
           : null;
         const isCurrent = idx === currentIndex;
 
         return (
           <div
             key={s.id || idx}
-            className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+            className={`absolute inset-0 transition-opacity duration-500 ease-out ${
               isCurrent ? "opacity-100 z-0" : "opacity-0 pointer-events-none -z-10"
             }`}
           >
@@ -185,10 +185,9 @@ export default function HeroBanner({
               <img
                 src={bgUrl}
                 alt={s.title || s.name || "Affiche"}
-                className={`w-full h-full object-cover object-center brightness-[0.75] transform transition-transform duration-10000 ${
-                  isCurrent ? "scale-105" : "scale-100"
-                }`}
+                className="w-full h-full object-cover object-center brightness-[0.8]"
                 loading={idx === 0 ? "eager" : "lazy"}
+                decoding="async"
               />
             ) : (
               <div className="w-full h-full bg-zinc-950" />
@@ -197,9 +196,9 @@ export default function HeroBanner({
         );
       })}
 
-      {/* SkyStream Deep Cinematic Vignette Gradients */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/45 to-transparent z-10 pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#050507]/95 via-[#050507]/55 to-transparent z-10 pointer-events-none" />
+      {/* Deep Cinematic Vignette Gradients */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-r from-black/95 via-black/50 to-transparent z-10 pointer-events-none" />
 
       {/* Left / Right Hover Arrows */}
       {slides.length > 1 && (
@@ -282,25 +281,37 @@ export default function HeroBanner({
         </div>
       </div>
 
-      {/* Bottom Right Dash Progress Indicators (Animated Orange & Violet style) */}
+      {/* Bottom Right Clickable Mini Backdrop Thumbnails */}
       {slides.length > 1 && (
-        <div className="absolute bottom-5 right-6 sm:right-10 z-30 flex items-center gap-2">
-          {slides.map((_, idx) => {
+        <div className="hidden md:flex absolute bottom-5 right-6 z-30 items-center gap-2">
+          {slides.map((s, idx) => {
             const isActive = idx === currentIndex;
+            const thumb = s.backdrop_path
+              ? `${IMAGE_BASE_URL}/w300${s.backdrop_path}`
+              : s.poster_path
+              ? `${IMAGE_BASE_URL}/w185${s.poster_path}`
+              : null;
             return (
               <button
-                key={idx}
+                key={s.id || idx}
                 onClick={(e) => {
                   e.stopPropagation();
                   setCurrentIndex(idx);
                 }}
-                aria-label={`Slide ${idx + 1}`}
-                className={`h-1 rounded-full transition-all duration-300 cursor-pointer ${
+                aria-label={s.title || s.name || `Slide ${idx + 1}`}
+                title={s.title || s.name}
+                className={`relative w-14 h-9 rounded-lg overflow-hidden border-2 transition-transform cursor-pointer ${
                   isActive
-                    ? "w-8 bg-erodium-gradient shadow-[0_0_12px_rgba(249,115,22,0.7)]"
-                    : "w-6 bg-white/25 hover:bg-white/50"
+                    ? "border-orange-500 scale-105 opacity-100"
+                    : "border-white/15 opacity-55 hover:opacity-95"
                 }`}
-              />
+              >
+                {thumb ? (
+                  <img src={thumb} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full bg-zinc-800" />
+                )}
+              </button>
             );
           })}
         </div>

@@ -93,6 +93,24 @@
   box-shadow: none !important;
 }
 
+/* Optimisation Xbox / TV : ne pas dessiner les rangées hors écran */
+.media-row-container {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 340px;
+}
+
+/* Carte GPU pure (transform uniquement, 0 shadow animé, focus manette Xbox ultra net) */
+.erodium-card {
+  transition: transform 0.16s ease, border-color 0.16s ease;
+  will-change: transform;
+}
+
+.erodium-card:hover,
+.erodium-card:focus-visible {
+  transform: scale(1.035);
+  z-index: 15;
+}
+
 
 @layer base {
   html {

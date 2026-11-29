@@ -9,6 +9,7 @@ function MediaRow({
   onSelect,
   favorites = [],
   onToggleFavorite,
+  variant = "poster",
 }) {
   const scrollRef = useRef(null);
 
@@ -116,13 +117,18 @@ function MediaRow({
             return (
               <div
                 key={`${item.id}-${type}-${idx}`}
-                className="w-[140px] sm:w-[165px] md:w-[180px] flex-shrink-0 snap-start"
+                className={
+                  variant === "landscape"
+                    ? "w-[250px] sm:w-[290px] md:w-[320px] flex-shrink-0 snap-start"
+                    : "w-[140px] sm:w-[165px] md:w-[180px] flex-shrink-0 snap-start"
+                }
               >
                 <MediaCard
                   item={{ ...item, media_type: type }}
                   onSelect={onSelect}
                   isFavorite={isFav}
                   onToggleFavorite={onToggleFavorite}
+                  variant={variant}
                 />
               </div>
             );

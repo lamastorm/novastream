@@ -61,30 +61,39 @@ function Top10Row({
           return (
             <div
               key={`${item.id}-${rank}`}
+              tabIndex={0}
+              role="button"
+              data-focusable="true"
               onClick={() => onSelect({ ...item, media_type: type })}
-              className="group relative aspect-[16/9] rounded-2xl overflow-hidden bg-zinc-900 border border-white/5 hover:border-orange-500/50 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-[0_10px_30px_rgba(139,92,246,0.25)] shadow-xl"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect({ ...item, media_type: type });
+                }
+              }}
+              className="erodium-card group relative aspect-[16/9] rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 hover:border-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
             >
               {bgUrl && (
                 <img
                   src={bgUrl}
                   alt={mediaTitle}
                   loading="lazy"
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  decoding="async"
+                  className="w-full h-full object-cover"
                 />
               )}
 
               {/* Dark bottom vignette */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-transparent" />
 
-              {/* Top-left SkyStream 3D Rank Number (1, 2, 3) with Orange & Violet Neon Drop-Shadow */}
-              <div className="absolute top-3 left-4 z-10 pointer-events-none">
+              {/* Top-left 3D Rank Number (1, 2, 3) using lightweight textShadow for 60fps Xbox */}
+              <div className="absolute top-2.5 left-3.5 z-10 pointer-events-none">
                 <span
-                  className="text-5xl sm:text-6xl font-black leading-none tracking-tighter select-none transition-transform duration-300 group-hover:scale-110 inline-block"
+                  className="text-5xl sm:text-6xl font-black leading-none tracking-tighter select-none inline-block"
                   style={{
                     color: "#09090b",
-                    WebkitTextStroke: "1.5px rgba(255,255,255,0.9)",
-                    filter:
-                      "drop-shadow(3px 3px 0px #f97316) drop-shadow(-2px -2px 10px rgba(139,92,246,0.75))",
+                    WebkitTextStroke: "1.5px rgba(255,255,255,0.92)",
+                    textShadow: "3px 3px 0px #f97316, -1px -1px 8px rgba(139,92,246,0.55)",
                   }}
                 >
                   {rank}

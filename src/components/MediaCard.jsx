@@ -7,6 +7,7 @@ function MediaCard({
   onSelect,
   isFavorite,
   onToggleFavorite,
+  variant = "poster",
 }) {
   if (!item) return null;
 
@@ -70,6 +71,88 @@ function MediaCard({
   const seasonNum = Number(item.season) || 1;
   const episodeNum = Number(item.episode) || 1;
 
+  const landscapeUrl = item.backdrop_path
+    ? `${IMAGE_BASE_URL}/w780${item.backdrop_path}`
+    : posterUrl;
+
+  if (variant === "landscape") {
+    const timeLabel =
+      item.currentTime > 10
+        ? `${Math.floor(item.currentTime / 60)}:${String(Math.floor(item.currentTime % 60)).padStart(2, "0")}`
+        : "";
+    const progressPct = Number(item.progress) > 0 ? Math.min(100, Math.max(4, Number(item.progress))) : 0;
+
+    return (
+      <div
+        tabIndex={0}
+        role="button"
+        data-focusable="true"
+        onClick={() => onSelect(item)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(item);
+          }
+        }}
+        className="erodium-card group relative aspect-[16/9] w-full rounded-xl overflow-hidden bg-zinc-900 border border-white/10 hover:border-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer flex-shrink-0 select-none"
+      >
+        <img
+          src={landscapeUrl}
+          alt={title}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover"
+        />
+
+        {/* Cinema bottom vignette */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" />
+
+        {/* New Episode Badge */}
+        {item.hasNewEpisode && (
+          <div className="absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-black uppercase tracking-wide">
+            {item.newEpisodeLabel || "🔥 Nouvel Ép."}
+          </div>
+        )}
+
+        {/* Episode / Type Pill top-right */}
+        <div className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-[10px] font-extrabold text-zinc-200">
+          {isSeries ? `S${seasonNum} · E${episodeNum}` : mediaTypeLabel}
+        </div>
+
+        {/* Center Play Circle */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="w-11 h-11 rounded-full bg-white/95 text-black flex items-center justify-center opacity-85 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+            <Play className="w-5 h-5 fill-black ml-0.5" />
+          </div>
+        </div>
+
+        {/* Bottom Title + Time + Flush Progress Bar */}
+        <div className="absolute bottom-0 inset-x-0 z-10">
+          <div className="px-3 pb-2 flex items-end justify-between gap-2">
+            <div className="min-w-0">
+              <h4 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                {title}
+              </h4>
+              <p className="text-[11px] font-semibold text-zinc-300">
+                {isSeries ? `Reprendre S${seasonNum}E${episodeNum}` : "Reprendre le film"}
+                {timeLabel ? ` · ${timeLabel}` : ""}
+              </p>
+            </div>
+            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-orange-600 text-white flex-shrink-0">
+              Reprendre
+            </span>
+          </div>
+          <div className="w-full h-1 bg-zinc-800">
+            <div
+              className="h-full bg-erodium-gradient"
+              style={{ width: `${progressPct || 12}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       tabIndex={0}
@@ -82,7 +165,7 @@ function MediaCard({
           onSelect(item);
         }
       }}
-      className="group relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-zinc-900 border border-white/10 hover:border-orange-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 flex-shrink-0 select-none"
+      className="erodium-card group relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-zinc-900 border border-white/10 hover:border-orange-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white flex-shrink-0 select-none"
     >
       {/* Full-bleed Poster */}
       <img
@@ -128,6 +211,19 @@ function MediaCard({
               />
             </div>
           )}
+        </div>
+      )}
+
+      {/* Static Cinema Bottom Title & Rating (Always readable on Xbox without hover!) */}
+      {!hasProgress && (
+        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent pt-8 pb-2.5 px-2.5 group-hover:opacity-0 group-focus-visible:opacity-0 transition-opacity duration-150 pointer-events-none">
+          <h4 className="text-xs font-bold text-white line-clamp-1 leading-tight">
+            {title}
+          </h4>
+          <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-300 mt-0.5">
+            <span>{year || mediaTypeLabel}</span>
+            {rating && <span className="text-amber-400">★ {rating}</span>}
+          </div>
         </div>
       )}
 

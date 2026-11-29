@@ -951,9 +951,19 @@ export default function App() {
                   />
                 )}
 
-                {/* History / Continuer la lecture (if any) */}
+                {/* Plateformes / Univers (Style Disney+ 0 lag) */}
+                <PlatformFilter
+                  selectedPlatform={selectedPlatform}
+                  onSelectPlatform={(platformId) => {
+                    setSelectedPlatform(platformId);
+                    if (platformId) setActiveTab("series");
+                  }}
+                />
+
+                {/* History / Continuer la lecture en grandes cartes 16:9 */}
                 {history.length > 0 && (
                   <MediaRow
+                    variant="landscape"
                     title="Reprendre la lecture"
                     subtitle="Vos derniers films, séries et animes visionnés"
                     items={history.map((h) =>
@@ -973,13 +983,23 @@ export default function App() {
                   />
                 )}
 
-                {/* Loading state */}
+                {/* Static Skeleton Loader (0 GPU lag on Xbox/Mobile) */}
                 {loadingHome ? (
-                  <div className="py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
-                    <Loader2 className="w-8 h-8 animate-spin text-orange-400" />
-                    <span className="text-sm font-medium">
-                      Chargement du catalogue...
-                    </span>
+                  <div className="space-y-8 pb-12">
+                    <div className="w-full h-[44vh] min-h-[320px] max-h-[480px] rounded-3xl bg-zinc-900/90 border border-white/5" />
+                    {[0, 1].map((row) => (
+                      <div key={row} className="space-y-3">
+                        <div className="w-48 h-6 rounded-lg bg-zinc-900" />
+                        <div className="flex gap-3.5 overflow-hidden">
+                          {[0, 1, 2, 3, 4, 5, 6].map((c) => (
+                            <div
+                              key={c}
+                              className="w-[140px] sm:w-[165px] md:w-[180px] aspect-[2/3] rounded-xl bg-zinc-900/90 border border-white/5 flex-shrink-0"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <>

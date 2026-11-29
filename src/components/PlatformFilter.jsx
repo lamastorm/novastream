@@ -34,46 +34,40 @@ export const PLATFORMS = [
     providerId: 1899,
     name: "HBO Max",
     color: "from-purple-600 to-violet-800",
+    accent: "bg-purple-500",
     badge: "MAX",
+  },
+  {
+    id: 2552,
+    providerId: 350,
+    name: "Apple TV+",
+    color: "from-zinc-600 to-zinc-800",
+    accent: "bg-white",
+    badge: "TV+",
   },
 ];
 
 export default function PlatformFilter({ selectedPlatform, onSelectPlatform }) {
   return (
-    <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none mb-6">
-      <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider mr-1 flex-shrink-0">
-        Plateformes :
-      </span>
-
-      <button
-        onClick={() => onSelectPlatform(null)}
-        className={`text-xs font-semibold px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-          selectedPlatform === null
-            ? "bg-white/20 text-white border border-white/20"
-            : "bg-zinc-800/80 text-zinc-400 hover:text-white border border-white/5"
-        }`}
-      >
-        Toutes
-      </button>
-
+    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 mb-7 select-none">
       {PLATFORMS.map((platform) => {
         const isSelected = selectedPlatform === platform.id;
         return (
           <button
             key={platform.id}
-            onClick={() =>
-              onSelectPlatform(isSelected ? null : platform.id)
-            }
-            className={`flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
+            tabIndex={0}
+            data-focusable="true"
+            onClick={() => onSelectPlatform(isSelected ? null : platform.id)}
+            className={`erodium-card relative overflow-hidden flex items-center justify-center gap-2 py-3 px-3 rounded-xl border text-xs sm:text-sm font-black tracking-tight cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isSelected
-                ? `bg-gradient-to-r ${platform.color} text-white shadow-lg ring-2 ring-white/30`
-                : "bg-zinc-900/90 text-zinc-300 hover:text-white border border-white/10 hover:bg-zinc-800"
+                ? `bg-gradient-to-r ${platform.color} text-white border-white/40`
+                : "bg-[#111113] hover:bg-zinc-900 text-zinc-200 hover:text-white border-white/10 hover:border-orange-500/60"
             }`}
           >
-            <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded font-black">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/50 border border-white/10 font-black tracking-wider">
               {platform.badge}
             </span>
-            <span>{platform.name}</span>
+            <span className="truncate">{platform.name}</span>
           </button>
         );
       })}
