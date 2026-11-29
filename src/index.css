@@ -111,6 +111,12 @@
   z-index: 15;
 }
 
+/* Masquage automatique du curseur en cas d'inactivité (souris / manette Xbox) */
+body.erodium-hide-cursor,
+body.erodium-hide-cursor * {
+  cursor: none !important;
+}
+
 
 @layer base {
   html {

@@ -225,6 +225,48 @@ export default function App() {
     seoService.pingIndexNow();
   }, []);
 
+  // Masquage automatique du curseur après 2.5s d'inactivité (souris & manette Xbox)
+  useEffect(() => {
+    let hideTimer = null;
+    let lastGamepadSig = "";
+
+    const showCursorAndReset = () => {
+      document.body.classList.remove("erodium-hide-cursor");
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        document.body.classList.add("erodium-hide-cursor");
+      }, 2500);
+    };
+
+    const events = ["mousemove", "mousedown", "pointermove", "wheel", "keydown", "touchstart"];
+    events.forEach((ev) => window.addEventListener(ev, showCursorAndReset, { passive: true }));
+    showCursorAndReset();
+
+    const gpInterval = setInterval(() => {
+      try {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let sig = "";
+        for (const pad of pads) {
+          if (!pad) continue;
+          const btns = pad.buttons.map((b) => (b.pressed ? "1" : "0")).join("");
+          const axes = pad.axes.map((a) => (Math.abs(a) > 0.25 ? Math.round(a * 10) : 0)).join(",");
+          sig += `${btns}|${axes};`;
+        }
+        if (sig && lastGamepadSig && sig !== lastGamepadSig) {
+          showCursorAndReset();
+        }
+        lastGamepadSig = sig;
+      } catch {}
+    }, 250);
+
+    return () => {
+      if (hideTimer) clearTimeout(hideTimer);
+      clearInterval(gpInterval);
+      events.forEach((ev) => window.removeEventListener(ev, showCursorAndReset));
+      document.body.classList.remove("erodium-hide-cursor");
+    };
+  }, []);
+
   // Automatic Dynamic SEO: Title, Meta Description & Schema.org Rich Snippets
   useEffect(() => {
     if (selectedMedia) {
