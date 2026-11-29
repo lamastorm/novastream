@@ -243,16 +243,14 @@ export default function DetailModal({
     };
   }, [details?.id, selectedSeason, isTV]);
 
-  if (!activeMedia) return null;
-
-  const currentMediaTarget = details || activeMedia;
-  const isNoVF = languageAdvisor.hasNoOfficialVF(currentMediaTarget);
+  const currentMediaTarget = details || activeMedia || {};
+  const isNoVF = activeMedia ? languageAdvisor.hasNoOfficialVF(currentMediaTarget) : false;
 
   const isAnimeSamaSource =
-    activeMedia.source === "anime-sama" ||
-    activeMedia.source === "anilist" ||
-    activeMedia.source === "mal" ||
-    String(activeMedia.id).startsWith("as_");
+    activeMedia?.source === "anime-sama" ||
+    activeMedia?.source === "anilist" ||
+    activeMedia?.source === "mal" ||
+    String(activeMedia?.id || "").startsWith("as_");
 
   const isUnreleasedSeries =
     isTV &&
@@ -262,7 +260,7 @@ export default function DetailModal({
       (details?.first_air_date && new Date(details.first_air_date) > new Date()) ||
       (!loading && episodes.length === 0 && !loadingEpisodes && details?.number_of_episodes === 0));
 
-  const title = details?.title || details?.name || activeMedia.title || activeMedia.name;
+  const title = details?.title || details?.name || activeMedia?.title || activeMedia?.name || "";
   const originalTitle = details?.original_title || details?.original_name || title;
   const releaseDateStr =
     details?.release_date ||
@@ -274,12 +272,12 @@ export default function DetailModal({
   const rating = safeFormatRating(details?.vote_average || activeMedia?.vote_average);
 
   const backdropUrl =
-    details?.backdrop_path || activeMedia.backdrop_path
-      ? `${IMAGE_BASE_URL}/original${details?.backdrop_path || activeMedia.backdrop_path}`
+    details?.backdrop_path || activeMedia?.backdrop_path
+      ? `${IMAGE_BASE_URL}/original${details?.backdrop_path || activeMedia?.backdrop_path}`
       : null;
   const posterUrl =
-    details?.poster_path || activeMedia.poster_path
-      ? `${IMAGE_BASE_URL}/w500${details?.poster_path || activeMedia.poster_path}`
+    details?.poster_path || activeMedia?.poster_path
+      ? `${IMAGE_BASE_URL}/w500${details?.poster_path || activeMedia?.poster_path}`
       : null;
 
   // Official TMDB Logo (fr -> en -> first available)
@@ -291,7 +289,7 @@ export default function DetailModal({
   const logoUrl = bestLogo?.file_path ? `${IMAGE_BASE_URL}/w500${bestLogo.file_path}` : null;
 
   const historyList = storage.getHistory();
-  const lastWatchedItem = historyList.find((h) => {
+  const lastWatchedItem = activeMedia ? historyList.find((h) => {
     const idMatch =
       String(h.id) === String(activeMedia.id) ||
       (details?.id && String(h.id) === String(details.id));
@@ -307,7 +305,7 @@ export default function DetailModal({
           h.name === details?.name ||
           h.name === details?.title));
     return idMatch || titleMatch;
-  });
+  }) : null;
 
   const resumeSeason = Number(lastWatchedItem?.season) || selectedSeason || 1;
   const resumeEpisode = Number(lastWatchedItem?.episode) || 1;
@@ -350,18 +348,22 @@ export default function DetailModal({
 
   // Prefetch the target episode stream & .m3u8 playlist as soon as the Series/Movie page opens
   useEffect(() => {
-    if (!title || isAnimeSamaSource) return;
+    if (!activeMedia || !title || isAnimeSamaSource) return;
     const targetSeason = isTV ? (hasHistoryResume ? resumeSeason : selectedSeason || 1) : 1;
     const targetEpisode = isTV ? (hasHistoryResume ? resumeEpisode : 1) : 1;
     skyStreamProvider.prefetchStream({
       title,
+      originalTitle,
       year,
       type: isTV ? "tv" : "movie",
       season: targetSeason,
       episode: targetEpisode,
       tmdbId: details?.id || activeMedia?.id,
+      imdbId: details?.external_ids?.imdb_id || activeMedia?.imdb_id,
     });
-  }, [title, year, isTV, hasHistoryResume, resumeSeason, resumeEpisode, selectedSeason, details?.id, activeMedia?.id, isAnimeSamaSource]);
+  }, [activeMedia, title, originalTitle, year, isTV, hasHistoryResume, resumeSeason, resumeEpisode, selectedSeason, details?.id, details?.external_ids?.imdb_id, activeMedia?.id, activeMedia?.imdb_id, isAnimeSamaSource]);
+
+  if (!activeMedia) return null;
 
   const handleShare = () => {
     try {
