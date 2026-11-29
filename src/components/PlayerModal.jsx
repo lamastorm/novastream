@@ -936,7 +936,11 @@ useEffect(() => {
     ? `S${nextSeasonObj.season_number}:EP1`
     : `EP ${episode + 1}`;
 
+  const lastNextEpisodeRef = useRef(0);
   const handleNextEpisode = () => {
+    const now = Date.now();
+    if (now - lastNextEpisodeRef.current < 2000) return;
+    lastNextEpisodeRef.current = now;
     setAutoNextCountdown(null);
 
     // Si on atteint la fin de la saison et qu'il y a une saison suivante (ex: S2 EP 10 -> S3 EP 1)
@@ -951,6 +955,10 @@ useEffect(() => {
     setDirectStreamUrl(null);
     setNativeMovieStreamUrl(null);
     setSkyStreamUrl(null);
+    setAnimeStreamUrl(null);
+    setPapaduDirectStream(null);
+    setVidmolyDirectStream(null);
+    setPamdorDirectStream(null);
     setIframeKey((prev) => prev + 1);
   };
 
@@ -972,6 +980,10 @@ useEffect(() => {
     setDirectStreamUrl(null);
     setNativeMovieStreamUrl(null);
     setSkyStreamUrl(null);
+    setAnimeStreamUrl(null);
+    setPapaduDirectStream(null);
+    setVidmolyDirectStream(null);
+    setPamdorDirectStream(null);
     setIframeKey((prev) => prev + 1);
   };
 

@@ -164,6 +164,8 @@ export default function HlsPlayer({
     setDismissedNextBanner(false);
     setCreditsEnteredAt(null);
     setIsScrubbing(false);
+    setCurrentTime(0);
+    setDuration(0);
     setResumedFromTime(null);
     setBufferedEnd(0);
     autoNextTriggeredRef.current = false;
@@ -443,6 +445,20 @@ export default function HlsPlayer({
     ? Math.min(100, Math.max(0, ((30 - remainingSeconds) / 25) * 100))
     : 0;
 
+  const triggerNextEpisode = () => {
+    if (autoNextTriggeredRef.current) return;
+    autoNextTriggeredRef.current = true;
+    if (resolvedMeta.tmdbId) {
+      storage.clearPlaybackPosition(
+        resolvedMeta.tmdbId,
+        resolvedMeta.isTV ? "tv" : "movie",
+        resolvedMeta.season,
+        resolvedMeta.episode
+      );
+    }
+    onNextEpisode?.();
+  };
+
   useEffect(() => {
     if (
       showNextEpisodeCard &&
@@ -451,8 +467,7 @@ export default function HlsPlayer({
       isPlaying &&
       !autoNextTriggeredRef.current
     ) {
-      autoNextTriggeredRef.current = true;
-      onNextEpisode?.();
+      triggerNextEpisode();
     }
   }, [showNextEpisodeCard, autoNext, autoNextCountdown, isPlaying, onNextEpisode]);
 
@@ -945,7 +960,26 @@ export default function HlsPlayer({
         resolvedMeta.season,
         resolvedMeta.episode
       );
-      if (savedPos?.currentTime >= 5 && (!v.duration || savedPos.currentTime < v.duration - 25)) {
+      const alreadyFinished = Boolean(
+        v.duration > 0 &&
+          savedPos?.currentTime &&
+          (savedPos.currentTime >= v.duration * 0.88 ||
+            (v.duration > 600 && savedPos.currentTime >= v.duration - 120) ||
+            savedPos.currentTime >= v.duration - 25)
+      );
+      if (alreadyFinished) {
+        hasRestoredPositionRef.current = true;
+        storage.clearPlaybackPosition(
+          resolvedMeta.tmdbId,
+          resolvedMeta.isTV ? "tv" : "movie",
+          resolvedMeta.season,
+          resolvedMeta.episode
+        );
+        try {
+          v.currentTime = 0;
+          setCurrentTime(0);
+        } catch {}
+      } else if (savedPos?.currentTime >= 5) {
         hasRestoredPositionRef.current = true;
         try {
           v.currentTime = savedPos.currentTime;
@@ -1182,6 +1216,8 @@ export default function HlsPlayer({
         onCanPlay={() => setIsBuffering(false)}
         onLoadedData={() => { setIsBuffering(false); handleTimeUpdate(); }}
         onEnded={() => {
+          if (autoNextTriggeredRef.current) return;
+          autoNextTriggeredRef.current = true;
           if (resolvedMeta.tmdbId) {
             storage.clearPlaybackPosition(
               resolvedMeta.tmdbId,
@@ -1354,10 +1390,7 @@ export default function HlsPlayer({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => {
-                autoNextTriggeredRef.current = true;
-                onNextEpisode?.();
-              }}
+              onClick={triggerNextEpisode}
               className="relative flex-1 overflow-hidden flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-extrabold text-xs border border-white/15 cursor-pointer"
             >
               {autoNext && (
