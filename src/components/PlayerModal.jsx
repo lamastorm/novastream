@@ -100,6 +100,7 @@ export default function PlayerModal({
   // Enhancer: CSS filter string for video/iframe + ref to HLS video element
   const [videoFilter, setVideoFilter] = useState("");
   const hlsVideoRef = useRef(null);
+  const videoViewportRef = useRef(null);
 
   const scrollSources = (dir) => {
     if (sourcesScrollRef.current) {
@@ -1276,7 +1277,7 @@ useEffect(() => {
       </div>
 
       {/* Main Video Viewport */}
-      <div className="flex-1 min-h-0 relative w-full bg-black flex items-center justify-center overflow-hidden">
+      <div ref={videoViewportRef} className="flex-1 min-h-0 relative w-full bg-black flex items-center justify-center overflow-hidden">
         {playerMode === "hls" ? (
           isHlsLoading ? (
             <div className="flex flex-col items-center gap-3 text-zinc-400">
@@ -1291,6 +1292,7 @@ useEffect(() => {
                 </div>
               )}
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={directStreamUrl}
                 streamUrl={directStreamUrl}
                 title={isDemoActive ? "Démo Technique HLS - Big Buck Bunny" : title}
@@ -1415,6 +1417,7 @@ useEffect(() => {
           ) : skyStreamUrl ? (
             <div className="w-full h-full relative">
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={skyStreamUrl}
                 streamUrl={skyStreamUrl}
                 onError={(msg) => handlePlayerError("skystream", msg)}
@@ -1480,6 +1483,7 @@ useEffect(() => {
           ) : nativeMovieStreamUrl ? (
             <div className="w-full h-full relative">
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={nativeMovieStreamUrl}
                 streamUrl={nativeMovieStreamUrl}
                 title={title}
@@ -1554,6 +1558,7 @@ useEffect(() => {
         ) : activeServer?.isAnimeSama && animeStreamUrl && (animeStreamUrl.includes("/api/hls-proxy") || animeStreamUrl.includes(".m3u8") || animeStreamUrl.includes(".mp4")) ? (
           <div className="w-full h-full relative">
             <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
               key={animeStreamUrl}
               streamUrl={animeStreamUrl}
               onError={() => {
@@ -1596,6 +1601,7 @@ useEffect(() => {
           ) : vidmolyDirectStream ? (
             <div className="w-full h-full relative">
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={vidmolyDirectStream}
                 streamUrl={vidmolyDirectStream}
                 onError={(msg) => handlePlayerError("vidmoly", msg)}
@@ -1665,6 +1671,7 @@ useEffect(() => {
           ) : papaduDirectStream ? (
             <div className="w-full h-full relative">
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={papaduDirectStream}
                 streamUrl={papaduDirectStream}
                 onError={(msg) => handlePlayerError("papadu", msg)}
@@ -1713,6 +1720,7 @@ useEffect(() => {
           ) : pamdorDirectStream ? (
             <div className="w-full h-full relative">
               <HlsPlayer
+                fullscreenContainerRef={videoViewportRef}
                 key={pamdorDirectStream}
                 streamUrl={pamdorDirectStream}
                 onError={(msg) => handlePlayerError("pamdor", msg)}

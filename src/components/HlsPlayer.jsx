@@ -53,6 +53,7 @@ export default function HlsPlayer({
   onOpenEpisodes = null,
   autoNext = true,
   onError = null,
+  fullscreenContainerRef = null,
 }) {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
@@ -127,7 +128,9 @@ export default function HlsPlayer({
   const [hoverPct, setHoverPct] = useState(0);
   const seekBarRef = useRef(null);
   const [creditsEnteredAt, setCreditsEnteredAt] = useState(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() =>
+    typeof document !== "undefined" ? Boolean(document.fullscreenElement) : false
+  );
   const [showControls, setShowControls] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [resumedFromTime, setResumedFromTime] = useState(null);
@@ -1093,9 +1096,10 @@ export default function HlsPlayer({
   };
 
   const toggleFullscreen = () => {
-    if (!containerRef.current) return;
+    const target = fullscreenContainerRef?.current || containerRef.current;
+    if (!target) return;
     if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch(() => {});
+      target.requestFullscreen().catch(() => {});
       setIsFullscreen(true);
     } else {
       document.exitFullscreen().catch(() => {});
