@@ -181,6 +181,43 @@ export default function PlayerModal({
           setIsResolving(false);
         })
         .catch(() => setIsResolving(false));
+    } else if (!media.original_language && !isNaN(Number(media.id))) {
+      // Auto-enrich legacy History / Favorites items missing original_language & genre_ids so Animes always get Anime-Sama!
+      setIsResolving(true);
+      const isTvGuess =
+        media.media_type === "tv" ||
+        Boolean(media.first_air_date && !media.release_date) ||
+        Boolean(media.season || media.episode);
+      const fetcher = isTvGuess
+        ? tmdbApi.getTVDetails(media.id)
+        : tmdbApi.getMovieDetails(media.id);
+      fetcher
+        .then((det) => {
+          if (det && det.id) {
+            const enriched = {
+              ...media,
+              original_language: det.original_language,
+              original_title: det.original_title || media.original_title,
+              original_name: det.original_name || media.original_name,
+              genres: det.genres || media.genres,
+              genre_ids: Array.isArray(det.genres) ? det.genres.map((g) => g.id) : media.genre_ids,
+              media_type: isTvGuess ? "tv" : "movie",
+            };
+            setCurrentMedia(enriched);
+            const enrichedInfo = getMediaLanguageInfo(enriched);
+            if (enrichedInfo.isAnime) {
+              const targetLang = languageAdvisor.hasNoOfficialVF(enriched) ? "vostfr" : selectedLanguage;
+              if (targetLang !== selectedLanguage) {
+                setSelectedLanguage(targetLang);
+                setAutoSwitchedNotice(true);
+              }
+              const animeServers = getStreamingServersForMedia(enriched, targetLang);
+              if (animeServers[0]) setSelectedServer(animeServers[0]);
+            }
+          }
+          setIsResolving(false);
+        })
+        .catch(() => setIsResolving(false));
     } else {
       if (currentMedia?.id !== media?.id) {
         setCurrentMedia(media);
