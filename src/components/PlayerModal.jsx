@@ -188,9 +188,7 @@ export default function PlayerModal({
         media.media_type === "tv" ||
         Boolean(media.first_air_date && !media.release_date) ||
         Boolean(media.season || media.episode);
-      const fetcher = isTvGuess
-        ? tmdbApi.getTVDetails(media.id)
-        : tmdbApi.getMovieDetails(media.id);
+      const fetcher = tmdbApi.getDetails(isTvGuess ? "tv" : "movie", media.id);
       fetcher
         .then((det) => {
           if (det && det.id) {

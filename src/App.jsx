@@ -178,7 +178,7 @@ export default function App() {
     Promise.all(
       tvHistory.map(async (item) => {
         try {
-          const det = await tmdbApi.getTVDetails(item.id);
+          const det = await tmdbApi.getDetails("tv", item.id);
           const last = det?.last_episode_to_air;
           if (!last) return null;
           const watchedS = Number(item.season) || 1;
