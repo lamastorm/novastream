@@ -432,7 +432,7 @@ export default function PlayerModal({
 
   // Résolution automatique du flux pour le serveur officiel Anime-Sama
   useEffect(() => {
-    if (!selectedServer?.isAnimeSama) return;
+    if (isResolving || !selectedServer?.isAnimeSama) return;
     let isMounted = true;
     setIsAnimeLoading(true);
     setAnimeError(null);
@@ -492,6 +492,7 @@ export default function PlayerModal({
     };
   }, [
     selectedServer?.id,
+    isResolving,
     selectedServer?.isAnimeSama,
     currentMedia.id,
     currentMedia.title,
@@ -555,7 +556,7 @@ export default function PlayerModal({
 
   // Résolution automatique du flux pour SkyStream (0 Pub • FHD Direct)
   useEffect(() => {
-    if (!selectedServer?.isSkyStream && selectedServer?.id !== "skystream_direct") return;
+    if (isResolving || (!selectedServer?.isSkyStream && selectedServer?.id !== "skystream_direct")) return;
     let isMounted = true;
     setIsSkyStreamLoading(true);
     setSkyStreamError(null);
@@ -642,6 +643,7 @@ export default function PlayerModal({
     };
   }, [
     selectedServer?.id,
+    isResolving,
     selectedServer?.isSkyStream,
     currentMedia.id,
     currentMedia.title,
@@ -654,6 +656,7 @@ export default function PlayerModal({
 
   // Débridage furtif automatique pour VidMoly via le serveur Oracle (0 Pub • 1080p HLS)
   useEffect(() => {
+    if (isResolving) return;
     if (!selectedServer?.isVidmolyDirect && selectedServer?.id !== "vidmoly_vf") {
       setVidmolyDirectStream(null);
       setIsVidmolyLoading(false);
@@ -708,10 +711,11 @@ export default function PlayerModal({
     return () => {
       isMounted = false;
     };
-  }, [selectedServer?.id, currentMedia.id, season, episode]);
+  }, [isResolving, selectedServer?.id, currentMedia.id, season, episode]);
 
   // Résolution directe pour PapaduStream (1080p VF & Multi-Audio 0 Pub)
   useEffect(() => {
+    if (isResolving) return;
     if (!selectedServer?.isPapadustreamDirect && selectedServer?.id !== "papadustream_vf") {
       setPapaduDirectStream(null);
       setIsPapaduLoading(false);
@@ -769,7 +773,7 @@ export default function PlayerModal({
     return () => {
       isMounted = false;
     };
-  }, [selectedServer?.id, currentMedia.id, currentMedia.title, currentMedia.name, season, episode]);
+  }, [isResolving, selectedServer?.id, currentMedia.id, currentMedia.title, currentMedia.name, season, episode]);
 
   // Résolution directe pour Pamdor (0 Pub • HLS Direct VF)
     const handlePlayerError = (source, errMsg) => {
@@ -799,6 +803,7 @@ export default function PlayerModal({
   };
 
 useEffect(() => {
+    if (isResolving) return;
     if (!selectedServer?.isPamdorDirect && selectedServer?.id !== "pamdor_vf") {
       setPamdorDirectStream(null);
       setIsPamdorLoading(false);
@@ -850,7 +855,7 @@ useEffect(() => {
     return () => {
       isMounted = false;
     };
-  }, [selectedServer?.id, currentMedia.id, currentMedia.title, currentMedia.name]);
+  }, [isResolving, selectedServer?.id, currentMedia.id, currentMedia.title, currentMedia.name]);
 
   // Register in History
   useEffect(() => {

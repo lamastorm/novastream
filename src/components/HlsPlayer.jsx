@@ -104,6 +104,19 @@ export default function HlsPlayer({
       }
     } catch {}
   };
+
+  // Cleanup Web Audio API context on unmount to prevent AudioContext exhaustion on Xbox/Mobile
+  useEffect(() => {
+    return () => {
+      try {
+        if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+          audioCtxRef.current.close().catch(() => {});
+        }
+        audioCtxRef.current = null;
+        gainNodeRef.current = null;
+      } catch {}
+    };
+  }, []);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);

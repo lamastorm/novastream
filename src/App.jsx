@@ -142,6 +142,7 @@ export default function App() {
     } catch {}
 
     const poll = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       const q = new URLSearchParams({
         action: "poll",
         userId: currentUser.id || "",
