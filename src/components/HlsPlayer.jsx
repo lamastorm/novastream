@@ -228,74 +228,88 @@ export default function HlsPlayer({
       params.set("episode", String(resolvedMeta.episode));
     }
 
-    fetch(`https://api.theintrodb.org/v3/media?${params.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
+    const loadSkipSegments = async () => {
+      try {
+        const res = await fetch(`https://api.theintrodb.org/v3/media?${params.toString()}`);
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        if (cancelled) return;
+
         const segments = [];
-        for (const segType of ["intro", "recap", "credits"]) {
-          const list = Array.isArray(data[segType]) ? data[segType] : [];
-          for (const item of list) {
-            const startMs = item?.start_ms ?? 0;
-            const endMs = item?.end_ms ?? null;
-            if (endMs !== null && endMs <= startMs) continue;
-
-            // Validation: Intros can only exist in the first 10 minutes of an episode
-            if (segType === "intro") {
-              if (startMs > 10 * 60 * 1000) continue;
-              if (endMs !== null && endMs - startMs > 240 * 1000) continue;
+        if (data && typeof data === "object") {
+          for (const segType of ["intro", "recap", "credits"]) {
+            const list = Array.isArray(data[segType]) ? data[segType] : [];
+            for (const item of list) {
+              const startMs = item?.start_ms ?? 0;
+              const endMs = item?.end_ms ?? null;
+              if (endMs !== null && endMs <= startMs) continue;
+              if (segType === "intro") {
+                if (startMs > 10 * 60 * 1000) continue;
+                if (endMs !== null && endMs - startMs > 240 * 1000) continue;
+              }
+              if (segType === "recap") {
+                if (startMs > 4 * 60 * 1000) continue;
+                if (endMs !== null && endMs - startMs > 180 * 1000) continue;
+              }
+              if (segType === "credits" && startMs < 5 * 60 * 1000) continue;
+              segments.push({ type: segType, startMs, endMs });
             }
-
-            // Validation: Recaps can only exist in the first 4 minutes
-            if (segType === "recap") {
-              if (startMs > 4 * 60 * 1000) continue;
-              if (endMs !== null && endMs - startMs > 180 * 1000) continue;
-            }
-
-            // Credits must be in the latter half of media
-            if (segType === "credits" && startMs < 5 * 60 * 1000) continue;
-
-            segments.push({ type: segType, startMs, endMs });
           }
         }
+
         if (segments.length > 0) {
           setFetchedSegments(segments);
           try { sessionStorage.setItem(cacheKey, JSON.stringify(segments)); } catch {}
           return;
         }
-        // Fallback AniSkip for Animes when TheIntroDB has no timestamps
+
+        // Exact AniSkip lookup via AniList GraphQL (fast idMal) -> AniSkip v2
         if (typeNorm === "tv" && title) {
-          const cleanTitle = title.replace(/s*(.*?)s*/g, "").trim();
-          fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(cleanTitle)}&limit=1`)
-            .then((jr) => (jr.ok ? jr.json() : null))
-            .then((jData) => {
-              const malId = jData?.data?.[0]?.mal_id;
-              if (!malId || cancelled) return null;
-              return fetch(`https://api.aniskip.com/v2/skip-times/${malId}/${resolvedMeta.episode}?types[]=op&types[]=ed&types[]=recap&episodeLength=0`)
-                .then((ar) => (ar.ok ? ar.json() : null));
+          const cleanTitle = title.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+          const alRes = await fetch("https://graphql.anilist.co", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              query: "query($s:String){ Media(search:$s, type:ANIME){ idMal } }",
+              variables: { s: cleanTitle },
+            }),
+          });
+          const alData = alRes.ok ? await alRes.json().catch(() => null) : null;
+          const malId = alData?.data?.Media?.idMal;
+          if (!malId || cancelled) return;
+
+          const aniRes = await fetch(
+            `https://api.aniskip.com/v2/skip-times/${malId}/${resolvedMeta.episode}?types[]=op&types[]=ed&types[]=recap&episodeLength=0`
+          );
+          const aData = aniRes.ok ? await aniRes.json().catch(() => null) : null;
+          if (cancelled || !aData?.found || !Array.isArray(aData.results)) return;
+
+          const aniSegs = aData.results
+            .map((r) => {
+              const mapped =
+                r.skipType === "op"
+                  ? "intro"
+                  : r.skipType === "ed"
+                  ? "credits"
+                  : r.skipType === "recap"
+                  ? "recap"
+                  : null;
+              if (!mapped || !r.interval) return null;
+              return {
+                type: mapped,
+                startMs: Math.round((r.interval.startTime || 0) * 1000),
+                endMs: Math.round((r.interval.endTime || 0) * 1000),
+              };
             })
-            .then((aData) => {
-              if (cancelled || !aData?.found || !Array.isArray(aData.results)) return;
-              const aniSegs = aData.results
-                .map((r) => {
-                  const mapped = r.skipType === "op" ? "intro" : r.skipType === "ed" ? "credits" : r.skipType === "recap" ? "recap" : null;
-                  if (!mapped || !r.interval) return null;
-                  return {
-                    type: mapped,
-                    startMs: Math.round((r.interval.startTime || 0) * 1000),
-                    endMs: Math.round((r.interval.endTime || 0) * 1000),
-                  };
-                })
-                .filter((seg) => seg && seg.endMs > seg.startMs);
-              if (aniSegs.length > 0) {
-                setFetchedSegments(aniSegs);
-                try { sessionStorage.setItem(cacheKey, JSON.stringify(aniSegs)); } catch {}
-              }
-            })
-            .catch(() => {});
+            .filter((seg) => seg && seg.endMs > seg.startMs);
+
+          if (aniSegs.length > 0) {
+            setFetchedSegments(aniSegs);
+            try { sessionStorage.setItem(cacheKey, JSON.stringify(aniSegs)); } catch {}
+          }
         }
-      })
-      .catch(() => {});
+      } catch {}
+    };
+    loadSkipSegments();
 
     return () => {
       cancelled = true;
@@ -1312,25 +1326,6 @@ export default function HlsPlayer({
           </div>
         );
       })()}
-
-      {/* Quick +85s Anime Opening Fallback (only during first 3 min when no intro timestamp exists) */}
-      {!activeSkipSegment &&
-        !showNextEpisodeCard &&
-        resolvedMeta.isTV &&
-        effectiveSegments.length === 0 &&
-        duration > 600 &&
-        duration < 2100 &&
-        currentTime > 5 &&
-        currentTime < 180 &&
-        (showControls || !isPlaying) && (
-          <button
-            onClick={() => commitSeekTime(currentTime + 85)}
-            className="absolute right-4 sm:right-6 bottom-24 sm:bottom-28 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950/90 hover:bg-orange-600 text-zinc-200 hover:text-white border border-white/15 text-xs font-bold transition-colors cursor-pointer"
-          >
-            <FastForward className="w-3.5 h-3.5" />
-            <span>Passer OP (+85s)</span>
-          </button>
-        )}
 
       {/* Floating Next Episode Card (Precision Netflix-Style with Live Progress Button) */}
       {showNextEpisodeCard && (
