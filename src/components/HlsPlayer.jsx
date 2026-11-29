@@ -120,6 +120,13 @@ export default function HlsPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [showRemainingTime, setShowRemainingTime] = useState(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [scrubTime, setScrubTime] = useState(0);
+  const [hoverTime, setHoverTime] = useState(null);
+  const [hoverPct, setHoverPct] = useState(0);
+  const seekBarRef = useRef(null);
+  const [creditsEnteredAt, setCreditsEnteredAt] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -155,6 +162,8 @@ export default function HlsPlayer({
   useEffect(() => {
     setDismissedSegmentKey(null);
     setDismissedNextBanner(false);
+    setCreditsEnteredAt(null);
+    setIsScrubbing(false);
     setResumedFromTime(null);
     setBufferedEnd(0);
     autoNextTriggeredRef.current = false;
@@ -249,12 +258,42 @@ export default function HlsPlayer({
             segments.push({ type: segType, startMs, endMs });
           }
         }
-        setFetchedSegments(segments);
-        try {
-          if (segments.length > 0) {
-            sessionStorage.setItem(cacheKey, JSON.stringify(segments));
-          }
-        } catch {}
+        if (segments.length > 0) {
+          setFetchedSegments(segments);
+          try { sessionStorage.setItem(cacheKey, JSON.stringify(segments)); } catch {}
+          return;
+        }
+        // Fallback AniSkip for Animes when TheIntroDB has no timestamps
+        if (typeNorm === "tv" && title) {
+          const cleanTitle = title.replace(/s*(.*?)s*/g, "").trim();
+          fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(cleanTitle)}&limit=1`)
+            .then((jr) => (jr.ok ? jr.json() : null))
+            .then((jData) => {
+              const malId = jData?.data?.[0]?.mal_id;
+              if (!malId || cancelled) return null;
+              return fetch(`https://api.aniskip.com/v2/skip-times/${malId}/${resolvedMeta.episode}?types[]=op&types[]=ed&types[]=recap&episodeLength=0`)
+                .then((ar) => (ar.ok ? ar.json() : null));
+            })
+            .then((aData) => {
+              if (cancelled || !aData?.found || !Array.isArray(aData.results)) return;
+              const aniSegs = aData.results
+                .map((r) => {
+                  const mapped = r.skipType === "op" ? "intro" : r.skipType === "ed" ? "credits" : r.skipType === "recap" ? "recap" : null;
+                  if (!mapped || !r.interval) return null;
+                  return {
+                    type: mapped,
+                    startMs: Math.round((r.interval.startTime || 0) * 1000),
+                    endMs: Math.round((r.interval.endTime || 0) * 1000),
+                  };
+                })
+                .filter((seg) => seg && seg.endMs > seg.startMs);
+              if (aniSegs.length > 0) {
+                setFetchedSegments(aniSegs);
+                try { sessionStorage.setItem(cacheKey, JSON.stringify(aniSegs)); } catch {}
+              }
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {});
 
@@ -354,12 +393,20 @@ export default function HlsPlayer({
     }
   }, [autoSkipIntro, activeSkipSegment]);
 
-  // Next Episode countdown calculation (last 60s of episode or during end credits)
+  // Next Episode precision logic (Netflix-style: 10s countdown on verified credits, or last 30s with 5s auto-advance)
   const remainingSeconds = duration > 120 ? Math.max(0, Math.ceil(duration - currentTime)) : null;
   const isDuringEndCredits =
     activeSkipSegment?.type === "credits" &&
     (activeSkipSegment?.endMs === null ||
-      (duration > 0 && activeSkipSegment.endMs / 1000 >= duration - 15));
+      (duration > 0 && activeSkipSegment.endMs / 1000 >= duration - 20));
+
+  useEffect(() => {
+    if (isDuringEndCredits && creditsEnteredAt === null) {
+      setCreditsEnteredAt(currentTime);
+    } else if (!isDuringEndCredits && creditsEnteredAt !== null) {
+      setCreditsEnteredAt(null);
+    }
+  }, [isDuringEndCredits, creditsEnteredAt, currentTime]);
 
   const showNextEpisodeCard =
     resolvedMeta.isTV &&
@@ -367,24 +414,33 @@ export default function HlsPlayer({
     !dismissedNextBanner &&
     duration > 120 &&
     remainingSeconds !== null &&
-    ((remainingSeconds <= 60 && remainingSeconds > 0) || isDuringEndCredits);
+    ((remainingSeconds <= 30 && remainingSeconds > 0) || isDuringEndCredits);
 
-  const autoNextCountdown =
-    remainingSeconds !== null ? Math.max(0, remainingSeconds - 20) : null;
+  const CREDITS_COUNTDOWN_SEC = 10;
+  const autoNextCountdown = isDuringEndCredits && creditsEnteredAt !== null
+    ? Math.max(0, Math.ceil(CREDITS_COUNTDOWN_SEC - (currentTime - creditsEnteredAt)))
+    : remainingSeconds !== null
+    ? Math.max(0, remainingSeconds - 5)
+    : null;
+
+  const countdownProgressPct = isDuringEndCredits && creditsEnteredAt !== null
+    ? Math.min(100, Math.max(0, ((currentTime - creditsEnteredAt) / CREDITS_COUNTDOWN_SEC) * 100))
+    : remainingSeconds !== null && remainingSeconds <= 30
+    ? Math.min(100, Math.max(0, ((30 - remainingSeconds) / 25) * 100))
+    : 0;
 
   useEffect(() => {
     if (
       showNextEpisodeCard &&
       autoNext &&
-      remainingSeconds !== null &&
-      remainingSeconds <= 20 &&
-      remainingSeconds > 0 &&
+      autoNextCountdown === 0 &&
+      isPlaying &&
       !autoNextTriggeredRef.current
     ) {
       autoNextTriggeredRef.current = true;
       onNextEpisode?.();
     }
-  }, [showNextEpisodeCard, autoNext, remainingSeconds, onNextEpisode]);
+  }, [showNextEpisodeCard, autoNext, autoNextCountdown, isPlaying, onNextEpisode]);
 
   const toggleAutoSkipIntro = () => {
     const nextVal = !autoSkipIntro;
@@ -916,13 +972,60 @@ export default function HlsPlayer({
     }
   };
 
-  const handleSeek = (e) => {
-    const seekTime = Number(e.target.value);
+  const commitSeekTime = (targetSec) => {
+    const clamped = Math.max(0, Math.min(duration || 0, targetSec));
     if (videoRef.current) {
-      videoRef.current.currentTime = seekTime;
-      setCurrentTime(seekTime);
+      videoRef.current.currentTime = clamped;
+      setCurrentTime(clamped);
+      if (hlsRef.current) {
+        try { hlsRef.current.startLoad(clamped); } catch {}
+      }
       persistCurrentPosition(true);
     }
+  };
+
+  const getTimeFromPointer = (clientX) => {
+    const bar = seekBarRef.current;
+    if (!bar || !duration) return { time: 0, pct: 0 };
+    const rect = bar.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return { time: pct * duration, pct: pct * 100 };
+  };
+
+  const handleSeekPointerDown = (e) => {
+    if (!duration) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const { time, pct } = getTimeFromPointer(e.clientX);
+    setIsScrubbing(true);
+    setScrubTime(time);
+    setHoverTime(time);
+    setHoverPct(pct);
+  };
+
+  const handleSeekPointerMove = (e) => {
+    if (!duration) return;
+    const { time, pct } = getTimeFromPointer(e.clientX);
+    setHoverTime(time);
+    setHoverPct(pct);
+    if (isScrubbing) {
+      setScrubTime(time);
+    }
+  };
+
+  const handleSeekPointerUp = (e) => {
+    if (!isScrubbing) return;
+    const { time } = getTimeFromPointer(e.clientX);
+    setIsScrubbing(false);
+    commitSeekTime(time);
+  };
+
+  const getSegmentAtTime = (sec) => {
+    const ms = sec * 1000;
+    return effectiveSegments.find((seg) => {
+      const sMs = seg.startMs ?? 0;
+      const eMs = seg.endMs ?? duration * 1000;
+      return ms >= sMs && ms <= eMs;
+    }) || null;
   };
 
   const handleVolumeChange = (e) => {
@@ -1158,61 +1261,101 @@ export default function HlsPlayer({
         )}
       </div>
 
-      {/* Floating Skip Intro / Recap / Générique (Outro) Button */}
-      {activeSkipSegment && !showNextEpisodeCard && (
-        <div
-          className={`absolute right-4 sm:right-6 z-30 flex items-center gap-1.5 transition-all duration-300 animate-fade-in ${
-            showControls || !isPlaying ? "bottom-20 sm:bottom-24" : "bottom-6 sm:bottom-8"
-          }`}
-        >
-          <button
-            onClick={() => handleSkipSegment(activeSkipSegment)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/95 hover:bg-orange-500 text-zinc-950 hover:text-white font-extrabold text-xs sm:text-sm shadow-2xl border border-white/30 backdrop-blur-md transition-all hover:scale-105 active:scale-95 cursor-pointer"
+      {/* Floating Skip Intro / Recap / Générique Pill (Precision Netflix Style) */}
+      {activeSkipSegment && !showNextEpisodeCard && (() => {
+        const segDurationSec = activeSkipSegment.endMs
+          ? Math.max(1, Math.round((activeSkipSegment.endMs - (activeSkipSegment.startMs || 0)) / 1000))
+          : null;
+        const dotColor =
+          activeSkipSegment.type === "recap"
+            ? "bg-sky-400"
+            : activeSkipSegment.type === "credits" || activeSkipSegment.type === "outro"
+            ? "bg-purple-400"
+            : "bg-amber-400";
+        return (
+          <div
+            className={`absolute right-4 sm:right-6 z-30 flex items-center gap-1.5 ${
+              showControls || !isPlaying ? "bottom-24 sm:bottom-28" : "bottom-6 sm:bottom-8"
+            }`}
           >
-            <FastForward className="w-4 h-4 fill-current" />
-            <span>{SKIP_LABELS[activeSkipSegment.type] || "Passer"}</span>
-          </button>
-          <button
-            onClick={() => setDismissedSegmentKey(activeSkipSegment.key)}
-            title="Fermer"
-            className="p-2 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 backdrop-blur-md transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <button
+              onClick={() => handleSkipSegment(activeSkipSegment)}
+              className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white hover:bg-orange-500 text-black hover:text-white font-black text-xs sm:text-sm border border-white/30 transition-colors cursor-pointer"
+            >
+              <span className={`w-2 h-2 rounded-full ${dotColor}`} />
+              <FastForward className="w-4 h-4 fill-current" />
+              <span>{SKIP_LABELS[activeSkipSegment.type] || "Passer"}</span>
+              {segDurationSec && (
+                <span className="text-[11px] font-bold opacity-75">
+                  · {formatTime(segDurationSec)}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={toggleAutoSkipIntro}
+              title={autoSkipIntro ? "Passage auto activé" : "Activer le passage automatique"}
+              className={`px-2.5 py-2.5 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer ${
+                autoSkipIntro
+                  ? "bg-orange-600 border-orange-400 text-white"
+                  : "bg-zinc-950/90 hover:bg-zinc-800 border-white/15 text-zinc-300"
+              }`}
+            >
+              Auto
+            </button>
+            <button
+              onClick={() => setDismissedSegmentKey(activeSkipSegment.key)}
+              title="Masquer"
+              className="p-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/15 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        );
+      })()}
 
-      {/* Floating Next Episode Card (End of Episode / Credits) */}
+      {/* Quick +85s Anime Opening Fallback (only during first 3 min when no intro timestamp exists) */}
+      {!activeSkipSegment &&
+        !showNextEpisodeCard &&
+        resolvedMeta.isTV &&
+        effectiveSegments.length === 0 &&
+        duration > 600 &&
+        duration < 2100 &&
+        currentTime > 5 &&
+        currentTime < 180 &&
+        (showControls || !isPlaying) && (
+          <button
+            onClick={() => commitSeekTime(currentTime + 85)}
+            className="absolute right-4 sm:right-6 bottom-24 sm:bottom-28 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950/90 hover:bg-orange-600 text-zinc-200 hover:text-white border border-white/15 text-xs font-bold transition-colors cursor-pointer"
+          >
+            <FastForward className="w-3.5 h-3.5" />
+            <span>Passer OP (+85s)</span>
+          </button>
+        )}
+
+      {/* Floating Next Episode Card (Precision Netflix-Style with Live Progress Button) */}
       {showNextEpisodeCard && (
         <div
-          className={`absolute right-4 sm:right-6 z-30 w-72 sm:w-80 p-3.5 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-orange-500/40 shadow-2xl transition-all duration-300 animate-fade-in ${
-            showControls || !isPlaying ? "bottom-20 sm:bottom-24" : "bottom-6 sm:bottom-8"
+          className={`absolute right-4 sm:right-6 z-30 w-72 sm:w-80 p-4 rounded-2xl bg-zinc-950/95 border border-white/15 ${
+            showControls || !isPlaying ? "bottom-24 sm:bottom-28" : "bottom-6 sm:bottom-8"
           }`}
         >
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-wider text-orange-400">
-                Épisode suivant
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-widest text-orange-400">
+                {isDuringEndCredits ? "Générique · Épisode suivant" : "Épisode suivant"}
               </p>
-              <p className="text-xs sm:text-sm font-bold text-white line-clamp-1 mt-0.5">
+              <p className="text-sm font-extrabold text-white line-clamp-1 mt-0.5">
                 {nextEpisodeLabel || `Saison ${season} • Épisode ${Number(episode) + 1}`}
               </p>
             </div>
             <button
               onClick={() => setDismissedNextBanner(true)}
-              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Masquer"
+              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              title="Fermer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-
-          {autoNext && autoNextCountdown !== null && autoNextCountdown > 0 && (
-            <p className="text-[11px] text-zinc-400 mb-2.5">
-              Passage automatique dans{" "}
-              <span className="text-orange-400 font-bold">{autoNextCountdown} s</span>
-            </p>
-          )}
 
           <div className="flex items-center gap-2">
             <button
@@ -1220,14 +1363,26 @@ export default function HlsPlayer({
                 autoNextTriggeredRef.current = true;
                 onNextEpisode?.();
               }}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs shadow-lg shadow-orange-600/30 transition-all cursor-pointer"
+              className="relative flex-1 overflow-hidden flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-extrabold text-xs border border-white/15 cursor-pointer"
             >
-              <SkipForward className="w-3.5 h-3.5 fill-white" />
-              <span>Lire maintenant</span>
+              {autoNext && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-orange-600 transition-[width] duration-300"
+                  style={{ width: `${countdownProgressPct}%` }}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <SkipForward className="w-3.5 h-3.5 fill-white" />
+                <span>
+                  {autoNext && autoNextCountdown !== null && autoNextCountdown > 0
+                    ? `Lire dans ${autoNextCountdown}s`
+                    : "Lire maintenant"}
+                </span>
+              </span>
             </button>
             <button
               onClick={() => setDismissedNextBanner(true)}
-              className="py-2 px-3 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors cursor-pointer"
+              className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 text-xs font-bold cursor-pointer"
             >
               Rester
             </button>
@@ -1237,56 +1392,91 @@ export default function HlsPlayer({
 
       {/* Custom Video Controls Bar */}
       <div
-        className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3 sm:p-4 flex flex-col gap-2 transition-opacity duration-300 z-30 ${
+        className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3 sm:p-4 flex flex-col gap-2.5 transition-opacity duration-200 z-30 ${
           showControls || !isPlaying ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        {/* Progress Bar (Seekbar) with Live Buffered Preload Bar & Intro/Credits Markers */}
-        <div className="relative flex items-center w-full h-3 group/seek">
-          {/* Base Track */}
-          <div className="absolute inset-x-0 h-1.5 group-hover/seek:h-2.5 bg-zinc-800/90 rounded-full overflow-hidden transition-all pointer-events-none">
-            {/* Buffered (Preloaded) Bar */}
-            {duration > 0 && bufferedEnd > 0 && (
-              <div
-                style={{ width: `${Math.min(100, (bufferedEnd / duration) * 100)}%` }}
-                className="absolute inset-y-0 left-0 bg-white/30 transition-[width] duration-300 rounded-full"
-              />
-            )}
-            {/* Played Bar */}
-            {duration > 0 && (
-              <div
-                style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
-                className="absolute inset-y-0 left-0 bg-gradient-to-r from-orange-500 via-amber-500 to-fuchsia-500 rounded-full"
-              />
-            )}
-          </div>
-
-          {duration > 0 &&
-            effectiveSegments.map((seg, idx) => {
-              const startSec = Math.max(0, (seg.startMs ?? 0) / 1000);
-              const endSec = seg.endMs ? Math.min(duration, seg.endMs / 1000) : duration;
-              if (endSec <= startSec || startSec >= duration) return null;
-              const leftPct = (startSec / duration) * 100;
-              const widthPct = Math.max(0.8, ((endSec - startSec) / duration) * 100);
-              return (
+        {/* Precision Custom Seekbar (Pointer-Capture, Hover Timestamp Tooltip, Color-Coded Segments) */}
+        {(() => {
+          const displayTime = isScrubbing ? scrubTime : currentTime;
+          const playedPct = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
+          const hoveredSeg = hoverTime !== null ? getSegmentAtTime(hoverTime) : null;
+          const clampedTooltipPct = Math.min(94, Math.max(6, hoverPct));
+          return (
+            <div
+              ref={seekBarRef}
+              onPointerDown={handleSeekPointerDown}
+              onPointerMove={handleSeekPointerMove}
+              onPointerUp={handleSeekPointerUp}
+              onPointerCancel={() => setIsScrubbing(false)}
+              onPointerLeave={() => { if (!isScrubbing) setHoverTime(null); }}
+              className="relative flex items-center w-full h-6 group/seek cursor-pointer touch-none select-none"
+            >
+              {/* Floating Hover / Scrub Timecode Tooltip */}
+              {hoverTime !== null && duration > 0 && (
                 <div
-                  key={`${seg.type}_${idx}`}
-                  title={SKIP_LABELS[seg.type] || seg.type}
-                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                  className="absolute h-1.5 group-hover/seek:h-2.5 rounded-full bg-amber-300/85 pointer-events-none z-10 transition-all"
+                  style={{ left: `${clampedTooltipPct}%` }}
+                  className="absolute -top-9 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-zinc-950 border border-white/20 text-white text-[11px] font-mono font-bold whitespace-nowrap pointer-events-none z-30 flex items-center gap-1.5"
+                >
+                  <span>{formatTime(hoverTime)}</span>
+                  {hoveredSeg && (
+                    <span className="text-[10px] font-sans font-extrabold uppercase text-orange-400">
+                      · {hoveredSeg.type === "recap" ? "Récap" : hoveredSeg.type === "intro" ? "Intro" : "Générique"}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Base Track */}
+              <div className="relative w-full h-1.5 group-hover/seek:h-2.5 bg-zinc-800 rounded-full overflow-hidden transition-[height] duration-150 pointer-events-none">
+                {/* Buffered (Preloaded) Bar */}
+                {duration > 0 && bufferedEnd > 0 && (
+                  <div
+                    style={{ width: `${Math.min(100, (bufferedEnd / duration) * 100)}%` }}
+                    className="absolute inset-y-0 left-0 bg-white/25 rounded-full"
+                  />
+                )}
+                {/* Played Bar */}
+                <div
+                  style={{ width: `${playedPct}%` }}
+                  className="absolute inset-y-0 left-0 bg-erodium-gradient rounded-full"
                 />
-              );
-            })}
-          <input
-            type="range"
-            min={0}
-            max={duration || 100}
-            step="0.1"
-            value={currentTime}
-            onChange={handleSeek}
-            className="relative z-20 w-full h-3 bg-transparent rounded-lg appearance-none cursor-pointer accent-orange-500"
-          />
-        </div>
+                {/* Color-coded Recap (Sky), Intro (Amber), Credits (Purple) Markers */}
+                {duration > 0 &&
+                  effectiveSegments.map((seg, idx) => {
+                    const startSec = Math.max(0, (seg.startMs ?? 0) / 1000);
+                    const endSec = seg.endMs ? Math.min(duration, seg.endMs / 1000) : duration;
+                    if (endSec <= startSec || startSec >= duration) return null;
+                    const leftPct = (startSec / duration) * 100;
+                    const widthPct = Math.max(0.9, ((endSec - startSec) / duration) * 100);
+                    const markerColor =
+                      seg.type === "recap"
+                        ? "bg-sky-400/90"
+                        : seg.type === "credits" || seg.type === "outro"
+                        ? "bg-purple-400/90"
+                        : "bg-amber-400/90";
+                    return (
+                      <div
+                        key={`${seg.type}_${idx}`}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                        className={`absolute inset-y-0 ${markerColor} z-10`}
+                      />
+                    );
+                  })}
+              </div>
+
+              {/* Precision Scrubber Thumb */}
+              {duration > 0 && (
+                <div
+                  style={{ left: `${playedPct}%` }}
+                  className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white border-2 border-orange-500 pointer-events-none z-20 transition-transform duration-100 ${
+                    isScrubbing ? "w-4 h-4 scale-110" : "w-3 h-3 scale-0 group-hover/seek:scale-100"
+                  }`}
+                />
+              )}
+            </div>
+          );
+        })()}
 
         {/* Control Buttons */}
         <div className="flex items-center justify-between">
@@ -1377,10 +1567,17 @@ export default function HlsPlayer({
               </button>
             </div>
 
-            {/* Current / Duration timestamp */}
-            <span className="text-xs text-zinc-300 font-mono font-medium">
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
+            {/* Clickable Current / Duration or Remaining timestamp */}
+            <button
+              onClick={() => setShowRemainingTime((v) => !v)}
+              title="Cliquer pour afficher le temps restant"
+              className="text-xs text-zinc-200 hover:text-white font-mono font-semibold cursor-pointer px-1.5 py-0.5 rounded hover:bg-white/10"
+            >
+              {formatTime(isScrubbing ? scrubTime : currentTime)} /{" "}
+              {showRemainingTime && duration > 0
+                ? `-${formatTime(Math.max(0, duration - (isScrubbing ? scrubTime : currentTime)))}`
+                : formatTime(duration)}
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 relative">

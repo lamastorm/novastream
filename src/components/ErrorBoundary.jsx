@@ -12,6 +12,14 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+    const msg = String(error?.message || '');
+    if (
+      /dynamically imported module|importing a module script failed|loading chunk/i.test(msg) &&
+      !sessionStorage.getItem('erodium_chunk_reloaded')
+    ) {
+      try { sessionStorage.setItem('erodium_chunk_reloaded', '1'); } catch {}
+      window.location.reload();
+    }
   }
 
   render() {
